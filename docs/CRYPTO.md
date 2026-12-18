@@ -1,6 +1,6 @@
-# Crypto format (draft, finalised in S2)
+# Crypto format v1 (frozen in S2)
 
-Status: draft. S1 benchmarks the KDF; S2 freezes format version 1 and publishes test vectors. Any change after v1 needs a migration path.
+Status: frozen. S1 benchmarked the KDF; S2 froze format version 1 and published test vectors (`src/lib/vault.test.ts`). Any change after v1 needs a migration path.
 
 ## Envelope
 
@@ -11,9 +11,11 @@ The vault is a single versioned JSON envelope, stored in IndexedDB and used as t
   "version": 1,
   "kdf": { "algo": "PBKDF2-HMAC-SHA256", "iterations": 600000, "salt": "<base64, 128-bit random>" },
   "verifier": { "iv": "<base64>", "ct": "<base64>" },
-  "records": [ { "id": "<uuid>", "iv": "<base64>", "ct": "<base64>" } ]
+  "records": [ { "id": "<uuid>", "type": "warranty", "iv": "<base64>", "ct": "<base64>" } ]
 }
 ```
+
+The record `type` is stored in the clear as routing metadata: it is half of the GCM additional authenticated data, so it must be known before decryption can start. Titles, identifiers, dates, amounts and notes stay inside the ciphertext. The AAD itself is the string `warrantylocker:record:v1:<id>:<type>`; the verifier uses AAD `warrantylocker:verifier:v1` and the check-string `WarrantyLocker verifier v1`.
 
 ## Rules
 
@@ -22,7 +24,7 @@ The vault is a single versioned JSON envelope, stored in IndexedDB and used as t
 - Additional authenticated data: the record id and item type, so a ciphertext cannot be transplanted into another record.
 - Verifier: a known check-string encrypted under the derived key. Unlock decrypts the verifier first; failure means wrong passphrase, reported cleanly without touching records.
 - Plaintext record: the item object described in the data model (type, title, issuer, identifier, dates, amount, location, notes, timestamps). Dates live inside the encryption in v1; countdowns are computed after unlock.
-- Errors: any GCM authentication failure is a hard error (tampered or corrupt data), never a partial render.
+- Errors: any GCM authentication failure is a hard error (tampered or corrupt data), never a partial render. The core exposes three distinct failures: `WrongPassphraseError` (verifier did not decrypt - records are never touched), `TamperError` (a record failed authentication, including ciphertext transplants and rewritten record types, which the AAD binding catches), and `EnvelopeError` (not a well-formed v1 envelope: bad JSON, future version, foreign KDF, malformed record).
 
 ## KDF decision (S1, closed)
 

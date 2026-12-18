@@ -1,7 +1,17 @@
 import "./style.css";
-import { expiryLabel, filterByType, groupByExpiry, searchItems } from "./lib/items";
+import {
+	expiryLabel,
+	filterByType,
+	groupByExpiry,
+	searchItems,
+} from "./lib/items";
 import { type ItemDraft, VaultSession } from "./lib/session";
-import { ITEM_TYPES, type ItemType, type VaultItem, WrongPassphraseError } from "./lib/vault";
+import {
+	ITEM_TYPES,
+	type ItemType,
+	type VaultItem,
+	WrongPassphraseError,
+} from "./lib/vault";
 
 // Vault UI. Screens: create, unlock, vault (S3 lifecycle + S4 full CRUD:
 // add/edit/delete, search, type filter, expiry buckets with countdowns).
@@ -197,7 +207,7 @@ function vaultScreen(): string {
 		</form>
 		<div class="flex gap-3">
 			<label class="flex flex-1 flex-col gap-1 text-sm">Search
-				<input id="search-input" value="${esc(searchQuery)}" placeholder="title, issuer, serial..." class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+				<input id="search-input" placeholder="title, issuer, serial..." class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 			</label>
 			<label class="flex flex-col gap-1 text-sm">Type filter
 				<select id="type-filter" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2">${filterOptions}</select>
@@ -335,7 +345,9 @@ function render(): void {
 		render();
 	});
 
-	for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-edit]")) {
+	for (const btn of document.querySelectorAll<HTMLButtonElement>(
+		"[data-edit]",
+	)) {
 		btn.addEventListener("click", () => {
 			editingId = btn.dataset.edit ?? null;
 			notice = "";
@@ -356,6 +368,7 @@ function render(): void {
 	}
 
 	const searchInput = document.querySelector<HTMLInputElement>("#search-input");
+	if (searchInput) searchInput.value = searchQuery;
 	searchInput?.addEventListener("input", () => {
 		searchQuery = searchInput.value;
 		render();

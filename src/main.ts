@@ -1,15 +1,28 @@
 import "./style.css";
-import { VaultSession } from "./lib/session";
-import { ITEM_TYPES, type ItemType, WrongPassphraseError } from "./lib/vault";
+import {
+	expiryLabel,
+	filterByType,
+	groupByExpiry,
+	searchItems,
+} from "./lib/items";
+import { type ItemDraft, VaultSession } from "./lib/session";
+import {
+	ITEM_TYPES,
+	type ItemType,
+	type VaultItem,
+	WrongPassphraseError,
+} from "./lib/vault";
 
-// Vault lifecycle UI (S3). Screens: create, unlock, vault.
-// Full CRUD/search/expiry views land in S4; this is the lifecycle shell
-// plus the minimal add/list the S3 gate exercises.
+// Vault UI. Screens: create, unlock, vault (S3 lifecycle + S4 full CRUD:
+// add/edit/delete, search, type filter, expiry buckets with countdowns).
 
 const session = new VaultSession();
 const app = document.querySelector<HTMLElement>("#app");
 
 let notice = "";
+let editingId: string | null = null;
+let searchQuery = "";
+let typeFilter: ItemType | "all" = "all";
 
 function esc(text: string): string {
 	return text
@@ -95,23 +108,59 @@ function importSection(mergeAllowed: boolean): string {
 	</details>`;
 }
 
-function vaultScreen(): string {
-	const items = session.unlockedItems;
-	const rows = items
-		.map(
-			(item) => `
+const BUCKET_STYLE: Record<string, string> = {
+	expired: "text-red-400",
+	within30: "text-amber-400",
+	within90: "text-neutral-300",
+	later: "text-neutral-400",
+	none: "text-neutral-500",
+};
+
+function itemRow(item: VaultItem, now: Date, bucket: string): string {
+	const meta = [item.type, item.identifier, item.issuer]
+		.filter(Boolean)
+		.map(esc)
+		.join(" - ");
+	return `
 			<li class="flex items-center justify-between gap-3 rounded border border-neutral-800 px-4 py-3">
 				<div>
 					<p class="font-medium">${esc(item.title)}</p>
-					<p class="text-xs text-neutral-400">${esc(item.type)} - ${esc(item.identifier)}${item.expiresOn ? ` - expires ${esc(item.expiresOn)}` : ""}</p>
+					<p class="text-xs text-neutral-400">${meta}</p>
+					<p class="text-xs ${BUCKET_STYLE[bucket] ?? ""}">${esc(expiryLabel(item, now))}${item.expiresOn ? ` (${esc(item.expiresOn)})` : ""}</p>
 				</div>
-				<button data-delete="${esc(item.id)}" class="text-sm text-red-400 hover:text-red-300">Delete</button>
-			</li>`,
+				<div class="flex shrink-0 gap-3">
+					<button data-edit="${esc(item.id)}" class="text-sm text-sky-400 hover:text-sky-300">Edit</button>
+					<button data-delete="${esc(item.id)}" class="text-sm text-red-400 hover:text-red-300">Delete</button>
+				</div>
+			</li>`;
+}
+
+function vaultScreen(): string {
+	const now = new Date();
+	const visible = filterByType(
+		searchItems(session.unlockedItems, searchQuery),
+		typeFilter,
+	);
+	const groups = groupByExpiry(visible, now);
+	const listHtml = groups.length
+		? groups
+				.map(
+					(group) => `
+			<h3 class="mt-2 text-xs font-semibold uppercase tracking-wider ${BUCKET_STYLE[group.bucket]}">${group.label}</h3>
+			<ul class="flex flex-col gap-2">${group.items.map((item) => itemRow(item, now, group.bucket)).join("")}</ul>`,
+				)
+				.join("")
+		: '<p class="text-sm text-neutral-500">No items match.</p>';
+	const filterOptions = ["all", ...ITEM_TYPES]
+		.map(
+			(t) =>
+				`<option value="${t}"${t === typeFilter ? " selected" : ""}>${t}</option>`,
 		)
 		.join("");
-	const typeOptions = ITEM_TYPES.map(
-		(t) => `<option value="${t}">${t}</option>`,
-	).join("");
+	const editing = editingId
+		? session.unlockedItems.find((i) => i.id === editingId)
+		: undefined;
+	const v = (value: string | null | undefined) => esc(value ?? "");
 	return shell(`
 		<div class="flex items-center justify-between">
 			<h2 class="text-lg font-medium">Your vault</h2>
@@ -121,36 +170,50 @@ function vaultScreen(): string {
 			</div>
 		</div>
 		<form id="add-form" class="flex flex-col gap-3 rounded border border-neutral-800 px-4 py-4">
-			<h3 class="text-sm font-medium">Add an item</h3>
+			<h3 class="text-sm font-medium">${editing ? "Edit item" : "Add an item"}</h3>
 			<div class="grid grid-cols-2 gap-3">
 				<label class="flex flex-col gap-1 text-sm">Type
-					<select id="add-type" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2">${typeOptions}</select>
+					<select id="add-type" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2">${ITEM_TYPES.map((t) => `<option value="${t}"${editing?.type === t ? " selected" : ""}>${t}</option>`).join("")}</select>
 				</label>
 				<label class="flex flex-col gap-1 text-sm">Title
-					<input id="add-title" required class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+					<input id="add-title" required value="${v(editing?.title)}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 				</label>
 				<label class="flex flex-col gap-1 text-sm">Issuer
-					<input id="add-issuer" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+					<input id="add-issuer" value="${v(editing?.issuer)}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 				</label>
 				<label class="flex flex-col gap-1 text-sm">Identifier (serial / policy no.)
-					<input id="add-identifier" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+					<input id="add-identifier" value="${v(editing?.identifier)}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 				</label>
 				<label class="flex flex-col gap-1 text-sm">Issued on
-					<input id="add-issued" type="date" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+					<input id="add-issued" type="date" value="${v(editing?.issuedOn)}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 				</label>
 				<label class="flex flex-col gap-1 text-sm">Expires on
-					<input id="add-expires" type="date" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+					<input id="add-expires" type="date" value="${v(editing?.expiresOn)}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+				</label>
+				<label class="flex flex-col gap-1 text-sm">Amount
+					<input id="add-amount" type="number" step="0.01" min="0" value="${editing?.amount ?? ""}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 				</label>
 			</div>
 			<label class="flex flex-col gap-1 text-sm">Where the physical document lives
-				<input id="add-location" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+				<input id="add-location" value="${v(editing?.location)}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 			</label>
 			<label class="flex flex-col gap-1 text-sm">Notes
-				<input id="add-notes" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+				<input id="add-notes" value="${v(editing?.notes)}" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
 			</label>
-			<button class="rounded bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500">Add item</button>
+			<div class="flex gap-2">
+				<button class="rounded bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500">${editing ? "Save changes" : "Add item"}</button>
+				${editing ? '<button type="button" id="cancel-edit-btn" class="rounded border border-neutral-600 px-4 py-2 text-sm hover:bg-neutral-800">Cancel edit</button>' : ""}
+			</div>
 		</form>
-		<ul class="flex flex-col gap-2">${rows || '<li class="text-sm text-neutral-500">No items yet.</li>'}</ul>
+		<div class="flex gap-3">
+			<label class="flex flex-1 flex-col gap-1 text-sm">Search
+				<input id="search-input" placeholder="title, issuer, serial..." class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2" />
+			</label>
+			<label class="flex flex-col gap-1 text-sm">Type filter
+				<select id="type-filter" class="rounded border border-neutral-700 bg-neutral-900 px-3 py-2">${filterOptions}</select>
+			</label>
+		</div>
+		<div class="flex flex-col gap-2">${listHtml}</div>
 		${importSection(true)}
 		<button id="destroy-btn" class="self-start text-sm text-red-400 hover:text-red-300">Destroy vault on this device</button>
 		<p class="text-xs text-neutral-500">Auto-locks after 5 minutes idle and when the tab is hidden. Plaintext exists only in memory while unlocked.</p>`);
@@ -227,6 +290,9 @@ function render(): void {
 
 	document.querySelector("#lock-btn")?.addEventListener("click", () => {
 		notice = "";
+		editingId = null;
+		searchQuery = "";
+		typeFilter = "all";
 		session.lock();
 	});
 
@@ -246,34 +312,79 @@ function render(): void {
 		.querySelector("#add-form")
 		?.addEventListener("submit", async (event) => {
 			event.preventDefault();
+			const amountRaw = field<HTMLInputElement>("add-amount").value;
+			const draft: ItemDraft = {
+				type: field<HTMLSelectElement>("add-type").value as ItemType,
+				title: field<HTMLInputElement>("add-title").value,
+				issuer: field<HTMLInputElement>("add-issuer").value,
+				identifier: field<HTMLInputElement>("add-identifier").value,
+				issuedOn: field<HTMLInputElement>("add-issued").value || null,
+				expiresOn: field<HTMLInputElement>("add-expires").value || null,
+				amount: amountRaw === "" ? null : Number(amountRaw),
+				location: field<HTMLInputElement>("add-location").value,
+				notes: field<HTMLInputElement>("add-notes").value,
+			};
 			try {
-				await session.addItem({
-					type: field<HTMLSelectElement>("add-type").value as ItemType,
-					title: field<HTMLInputElement>("add-title").value,
-					issuer: field<HTMLInputElement>("add-issuer").value,
-					identifier: field<HTMLInputElement>("add-identifier").value,
-					issuedOn: field<HTMLInputElement>("add-issued").value || null,
-					expiresOn: field<HTMLInputElement>("add-expires").value || null,
-					amount: null,
-					location: field<HTMLInputElement>("add-location").value,
-					notes: field<HTMLInputElement>("add-notes").value,
-				});
-				notice = "Item added.";
+				if (editingId) {
+					await session.updateItem(editingId, draft);
+					notice = "Item updated.";
+					editingId = null;
+				} else {
+					await session.addItem(draft);
+					notice = "Item added.";
+				}
 			} catch (err) {
 				notice = errorText(err);
 			}
 			render();
 		});
 
+	document.querySelector("#cancel-edit-btn")?.addEventListener("click", () => {
+		editingId = null;
+		notice = "";
+		render();
+	});
+
+	for (const btn of document.querySelectorAll<HTMLButtonElement>(
+		"[data-edit]",
+	)) {
+		btn.addEventListener("click", () => {
+			editingId = btn.dataset.edit ?? null;
+			notice = "";
+			render();
+		});
+	}
+
 	for (const btn of document.querySelectorAll<HTMLButtonElement>(
 		"[data-delete]",
 	)) {
 		btn.addEventListener("click", async () => {
-			await session.removeItem(btn.dataset.delete ?? "");
+			const id = btn.dataset.delete ?? "";
+			await session.removeItem(id);
+			if (editingId === id) editingId = null;
 			notice = "Item deleted.";
 			render();
 		});
 	}
+
+	const searchInput = document.querySelector<HTMLInputElement>("#search-input");
+	if (searchInput) searchInput.value = searchQuery;
+	searchInput?.addEventListener("input", () => {
+		searchQuery = searchInput.value;
+		render();
+		const restored = document.querySelector<HTMLInputElement>("#search-input");
+		restored?.focus();
+		restored?.setSelectionRange(restored.value.length, restored.value.length);
+	});
+
+	document
+		.querySelector<HTMLSelectElement>("#type-filter")
+		?.addEventListener("change", (event) => {
+			typeFilter = (event.target as HTMLSelectElement).value as
+				| ItemType
+				| "all";
+			render();
+		});
 
 	document
 		.querySelector("#destroy-btn")

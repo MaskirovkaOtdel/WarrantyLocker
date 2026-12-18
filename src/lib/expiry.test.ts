@@ -25,4 +25,12 @@ describe("expiryBucket", () => {
 		expect(expiryBucket(new Date(2026, 3, 15), now)).toBe("within90");
 		expect(expiryBucket(new Date(2027, 0, 15), now)).toBe("later");
 	});
+	it("handles the bucket boundaries exactly", () => {
+		expect(expiryBucket(new Date(2026, 0, 14), now)).toBe("expired"); // yesterday
+		expect(expiryBucket(new Date(2026, 0, 15), now)).toBe("within30"); // today
+		expect(expiryBucket(new Date(2026, 1, 14), now)).toBe("within30"); // exactly 30d
+		expect(expiryBucket(new Date(2026, 1, 15), now)).toBe("within90"); // 31d
+		expect(expiryBucket(new Date(2026, 3, 15), now)).toBe("within90"); // exactly 90d
+		expect(expiryBucket(new Date(2026, 3, 16), now)).toBe("later"); // 91d
+	});
 });

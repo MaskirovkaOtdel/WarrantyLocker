@@ -141,9 +141,7 @@ export class VaultSession {
 			updatedAt: new Date().toISOString(),
 		};
 		const record = await encryptRecord(key, updated);
-		envelope.records = envelope.records.map((r) =>
-			r.id === id ? record : r,
-		);
+		envelope.records = envelope.records.map((r) => (r.id === id ? record : r));
 		this.items[index] = updated;
 		await this.deps.saveEnvelope(envelope);
 		this.touch();

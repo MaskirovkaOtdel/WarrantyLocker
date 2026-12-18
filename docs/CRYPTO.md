@@ -24,7 +24,20 @@ The vault is a single versioned JSON envelope, stored in IndexedDB and used as t
 - Plaintext record: the item object described in the data model (type, title, issuer, identifier, dates, amount, location, notes, timestamps). Dates live inside the encryption in v1; countdowns are computed after unlock.
 - Errors: any GCM authentication failure is a hard error (tampered or corrupt data), never a partial render.
 
-## Decisions still open (closed in S1/S2)
+## KDF decision (S1, closed)
 
-- PBKDF2 iteration count from the S1 benchmark (600k floor, ~1M target if mid-phone unlock stays near 1 s).
-- Argon2id via a WASM library remains a v2 envelope option only if the benchmark argues for it; v1 is native Web Crypto only, zero third-party crypto.
+Benchmark: `npm run bench:kdf` (scripts/bench-kdf.mjs), WebCrypto PBKDF2-HMAC-SHA256 -> AES-256-GCM deriveKey, median of 3 runs, Node v24 on linux/x64 (server-class core):
+
+| iterations | median ms |
+|---:|---:|
+| 210,000 | 53 |
+| 310,000 | 79 |
+| 600,000 | 150 |
+| 900,000 | 220 |
+| 1,200,000 | 300 |
+
+Mid-range phone cores run SHA-256 roughly 3-5x slower than this reference core, which puts 600k at ~0.5-0.75 s per unlock on a mid phone - inside the 0.5-1 s target band - and 1.2M at ~0.9-1.5 s, over it on slower devices.
+
+**Decision: 600,000 iterations** (`DEFAULT_ITERATIONS` in src/lib/kdf.ts). It is the OWASP recommendation for PBKDF2-HMAC-SHA256, it keeps unlock acceptable on low hardware, and the count is stored per vault in the envelope header, so the default can rise later without invalidating existing vaults. A device-calibrated count at vault creation (measure, then raise up to a cap on fast hardware) is a recorded S3 option, not v1 behaviour.
+
+Argon2id via a WASM library remains a v2 envelope option; v1 is native Web Crypto only, zero third-party crypto.

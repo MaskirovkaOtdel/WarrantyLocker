@@ -8,7 +8,10 @@ export function parseLocalDate(iso: string): Date {
 }
 
 /** Case-insensitive substring search across the human-readable fields. */
-export function searchItems(items: readonly VaultItem[], query: string): VaultItem[] {
+export function searchItems(
+	items: readonly VaultItem[],
+	query: string,
+): VaultItem[] {
 	const q = query.trim().toLowerCase();
 	if (!q) return [...items];
 	return items.filter((item) =>
@@ -23,7 +26,9 @@ export function filterByType(
 	items: readonly VaultItem[],
 	type: ItemType | "all",
 ): VaultItem[] {
-	return type === "all" ? [...items] : items.filter((item) => item.type === type);
+	return type === "all"
+		? [...items]
+		: items.filter((item) => item.type === type);
 }
 
 export interface ExpiryGroup {
@@ -50,7 +55,10 @@ function bucketOf(item: VaultItem, now: Date): ExpiryBucket {
  * Group items into the timeline buckets. Expiring groups sort by soonest
  * expiry first; "No expiry" sorts by title.
  */
-export function groupByExpiry(items: readonly VaultItem[], now: Date): ExpiryGroup[] {
+export function groupByExpiry(
+	items: readonly VaultItem[],
+	now: Date,
+): ExpiryGroup[] {
 	return BUCKET_ORDER.map(({ bucket, label }) => {
 		const group = items.filter((item) => bucketOf(item, now) === bucket);
 		group.sort((a, b) => {

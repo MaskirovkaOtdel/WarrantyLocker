@@ -33,6 +33,38 @@ const draft: ItemDraft = {
 	notes: "",
 };
 
+describe("updateItem", () => {
+	it("replaces fields, keeps id/createdAt, and persists across unlock", async () => {
+		const deps = memoryDeps();
+		const first = new VaultSession(deps);
+		await first.create("correct horse", FAST);
+		const item = await first.addItem(draft);
+		const updated = await first.updateItem(item.id, {
+			...draft,
+			title: "Passport (renewed)",
+			expiresOn: "2034-05-01",
+		});
+		expect(updated.id).toBe(item.id);
+		expect(updated.createdAt).toBe(item.createdAt);
+		expect(updated.title).toBe("Passport (renewed)");
+
+		const second = new VaultSession(deps);
+		await second.init();
+		await second.unlock("correct horse");
+		expect(second.unlockedItems).toHaveLength(1);
+		expect(second.unlockedItems[0]?.title).toBe("Passport (renewed)");
+		expect(second.unlockedItems[0]?.expiresOn).toBe("2034-05-01");
+	});
+
+	it("rejects an unknown id", async () => {
+		const session = new VaultSession(memoryDeps());
+		await session.create("correct horse", FAST);
+		await expect(session.updateItem("nope", draft)).rejects.toThrow(
+			"no such item",
+		);
+	});
+});
+
 describe("lifecycle", () => {
 	it("create -> add -> reload -> unlock -> item present", async () => {
 		const deps = memoryDeps();

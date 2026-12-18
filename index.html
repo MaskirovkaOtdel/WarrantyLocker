@@ -5,13 +5,17 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<meta
 			http-equiv="Content-Security-Policy"
-			content="default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
+			content="default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'"
 		/>
 		<meta
 			name="description"
 			content="Zero-knowledge local vault for vital documents, receipts and warranty numbers. No server, no account, no network calls."
 		/>
 		<title>WarrantyLocker</title>
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<meta name="theme-color" content="#0F172A" />
+		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icon-192.png" />
 	</head>
 	<body>
 		<main id="app"></main>

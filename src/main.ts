@@ -403,6 +403,13 @@ function render(): void {
 	wireImport();
 }
 
+// PWA: register the hand-written service worker so the hosted build works
+// fully offline after first load. The single-file release has no worker to
+// register (file: protocol) - registration is best-effort and silent.
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+	navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
 session.onChange = render;
 document.addEventListener("visibilitychange", () => {
 	session.handleVisibility(document.hidden);

@@ -2,7 +2,15 @@
 
 Zero-knowledge local vault for vital documents, receipts and warranty numbers. Encrypted in your browser with a master passphrase - no server, no account, no network calls.
 
-> Status: early development. The vault format and crypto core are being built first (see the roadmap below). Do not store anything you cannot afford to lose yet.
+> Status: v0.1.0 - S1-S5 complete (crypto core, lifecycle, CRUD, PWA/offline). Still young software: keep an exported backup, and do not store anything you cannot afford to lose.
+
+## Screenshots
+
+Fake demo data only - the app never sees a server, so screenshots can only ever come from a local demo vault.
+
+![Create your vault](docs/img/create.png)
+
+![Vault with expiry buckets and countdowns](docs/img/vault.png)
 
 ## What it is
 
@@ -35,7 +43,7 @@ Full version: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md). Crypto format: [docs
 - S2: crypto core - versioned encrypted envelope, test vectors
 - S3: vault lifecycle - create, unlock, lock, auto-lock, IndexedDB, encrypted export/import
 - S4: item CRUD, search, expiry buckets and countdowns
-- S5: PWA, offline proof tests, first release
+- S5: PWA, offline proof tests, first release (done - v0.1.0)
 
 ## Contributing
 

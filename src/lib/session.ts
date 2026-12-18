@@ -127,6 +127,30 @@ export class VaultSession {
 		return item;
 	}
 
+	/** Replace an item's fields in place, keeping id and createdAt. */
+	async updateItem(id: string, draft: ItemDraft): Promise<VaultItem> {
+		const { key, envelope } = this.requireUnlocked();
+		const index = this.items.findIndex((i) => i.id === id);
+		const existing = this.items[index];
+		if (!existing) throw new Error(`no such item: ${id}`);
+		const updated: VaultItem = {
+			...existing,
+			...draft,
+			id: existing.id,
+			createdAt: existing.createdAt,
+			updatedAt: new Date().toISOString(),
+		};
+		const record = await encryptRecord(key, updated);
+		envelope.records = envelope.records.map((r) =>
+			r.id === id ? record : r,
+		);
+		this.items[index] = updated;
+		await this.deps.saveEnvelope(envelope);
+		this.touch();
+		this.emit();
+		return updated;
+	}
+
 	async removeItem(id: string): Promise<void> {
 		const { envelope } = this.requireUnlocked();
 		envelope.records = envelope.records.filter((r) => r.id !== id);

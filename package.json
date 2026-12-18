@@ -19,7 +19,8 @@
 		"lint": "biome check .",
 		"preview": "vite preview",
 		"test": "vitest run",
-		"test:watch": "vitest"
+		"test:watch": "vitest",
+		"bench:kdf": "node scripts/bench-kdf.mjs"
 	},
 	"type": "module",
 	"version": "0.0.0"
